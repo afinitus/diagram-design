@@ -14,6 +14,11 @@ NETWORK_IDLE_TIMEOUT_MS = 15_000
 FALLBACK_SETTLE_MS = 4_000
 
 
+def _fail(message: str) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
 def exact_size_scale(value: str) -> float:
     try:
         scale = float(value)
@@ -32,6 +37,9 @@ def rasterize(
     network_idle_timeout_ms: int = NETWORK_IDLE_TIMEOUT_MS,
     fallback_settle_ms: int = FALLBACK_SETTLE_MS,
 ) -> None:
+    resolved = src.resolve()
+    if resolved.name == "index.html" and resolved.parent.name == "assets":
+        _fail("refusing to export gallery assets/index.html; specify a single diagram HTML file")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
@@ -57,6 +65,8 @@ def rasterize(
                 "roots => roots.every(root => root.dataset.frame === 'static')"
             ):
                 raise RuntimeError("motion export requires a complete static frame")
+            if page.locator("svg").count() == 0:
+                _fail(f"no <svg> element found in {src}")
             svg = page.locator("svg").first
             # Capture at one CSS pixel per viewBox unit before applying the multiplier.
             svg.evaluate(
